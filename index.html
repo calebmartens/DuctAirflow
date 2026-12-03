@@ -69,6 +69,17 @@ summary{cursor:pointer;font-weight:600;color:var(--mute);min-height:32px}
 .past{background:var(--in);border:1px solid var(--line);border-radius:12px;padding:10px 12px;margin-top:8px}
 .past .lh b{font-size:15px}
 .past pre{white-space:pre-wrap;font:13px/1.5 Inter,sans-serif;color:var(--mute);margin:8px 0}
+.set{display:block;width:100%;text-align:left;background:var(--in);border:1px solid var(--line);border-radius:10px;padding:9px 12px;margin-top:6px;color:var(--ink);font:inherit}
+.set b{display:block;font-size:14px}.set span{font-size:13px;color:var(--mute);font-variant-numeric:tabular-nums}.set.used{opacity:.55}
+#cam{position:fixed;inset:0;background:#000;z-index:20}
+#camV{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
+#camBox{position:absolute;left:6%;right:6%;border:3px solid var(--acc);border-radius:12px;box-shadow:0 0 0 100vmax #0009;transition:top .2s,height .2s}
+.box-row{top:38%;height:18%}.box-page{top:16%;height:64%}
+#camTop{position:absolute;left:12px;right:12px;top:max(12px,env(safe-area-inset-top))}
+#camTop p{color:#fff;text-align:center;font-size:14px;margin:8px 0 0;text-shadow:0 1px 3px #000}
+#camBot{position:absolute;left:0;right:0;bottom:max(20px,env(safe-area-inset-bottom));display:flex;justify-content:space-around;align-items:center}
+#camBot .b{width:84px}
+#camShot{width:74px;height:74px;border-radius:50%;border:5px solid #fff;background:var(--acc)}
 #ov{position:fixed;inset:0;background:#000a;display:none;align-items:flex-end;justify-content:center;z-index:9;padding:12px}
 #ov.on{display:flex}
 #ovBox{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:18px;width:100%;max-width:480px}
@@ -103,9 +114,10 @@ textarea{width:100%;height:200px;font:14px Inter,sans-serif;padding:10px;border-
     <select id="fUnit" class="mini" aria-label="Reading type"><option value="ms">m/s</option><option value="pa">Pa</option></select></div>
   <div class="pts" id="pts"></div>
   <div style="display:flex;gap:8px;align-items:center;margin-top:10px">
-    <input type="file" id="fPhoto" accept="image/*" hidden>
-    <button class="lk" id="btnPhoto">Read from photo</button><span class="note" id="photoNote" style="margin:0"></span>
+    <input type="file" id="fPhoto" accept="image/*" capture="environment" hidden>
+    <button class="lk" id="btnPhoto">Scan readings</button><span class="note" id="photoNote" style="margin:0"></span>
   </div>
+  <div id="sets"></div>
 
   <div class="res">
     <div class="big" id="roFlow">0.0 L/s</div>
@@ -134,6 +146,12 @@ textarea{width:100%;height:200px;font:14px Inter,sans-serif;padding:10px;border-
     <div class="g2"><div><label for="sMin">Tolerance low %</label><input id="sMin" inputmode="decimal"></div><div><label for="sMax">Tolerance high %</label><input id="sMax" inputmode="decimal"></div></div>
     <p class="note">Pa readings are velocity pressures, converted point by point with v = 1.291 × √Pv (air at 1.2 kg/m³) before averaging. <span id="syncNote"></span></p>
   </details>
+</div>
+<div id="cam" hidden>
+  <video id="camV" playsinline muted autoplay></video>
+  <div id="camBox" class="box-row"></div>
+  <div id="camTop"><div class="seg" id="camSeg"><button data-m="row" class="on">One drop</button><button data-m="page">Whole sheet</button></div><p id="camTip"></p></div>
+  <div id="camBot"><button class="b" id="camX">Cancel</button><button id="camShot" aria-label="Scan"></button><span style="width:84px"></span></div>
 </div>
 <div id="ov"><div id="ovBox"></div></div>
 <div id="toast"></div>
@@ -251,58 +269,111 @@ function editDuct(id){
 }
 
 /* ---------- photo reading via Claude ---------- */
-let sample=null,imgOK=false;
+/* ---------- scanning readings ---------- */
+let sample=null,imgOK=false,scanSets=[];
 async function initSample(){
   try{sample=await claude.use('sample');if(sample){const lim=await sample.limits().catch(()=>null);imgOK=!!(lim&&lim.images)}}catch(e){}
   if(!imgOK&&STANDALONE){imgOK=true;ocrMode=true}
   $('#btnPhoto').disabled=!imgOK;
-  if(!imgOK)$('#photoNote').textContent='Photo reading works when opened from Claude.';
+  if(!imgOK)$('#photoNote').textContent='Scanning works when opened from Claude or the installed app.';
 }
-/* phone-only photo reading (GitHub version): on-device text recognition */
-let ocrP=null;
-function loadOcr(){if(window.Tesseract)return Promise.resolve();if(ocrP)return ocrP;ocrP=new Promise((res,rej)=>{const sc=document.createElement('script');sc.src='https://cdn.jsdelivr.net/npm/tesseract.js@5.1.1/dist/tesseract.min.js';sc.onload=res;sc.onerror=()=>{ocrP=null;rej()};document.head.appendChild(sc)});return ocrP}
-async function readPhotoOcr(file){
-  const note=$('#photoNote');note.textContent='Reading photo on your phone… (first time can take a minute)';$('#btnPhoto').disabled=true;
-  try{
-    await loadOcr();
-    const img=await toJpeg(file);
-    const r=await Tesseract.recognize(img,'eng',{logger:m=>{if(m.status==='recognizing text')note.textContent='Reading photo… '+Math.round(m.progress*100)+'%'}});
-    let txt=(r&&r.data&&r.data.text||'').replace(/,(?=\d)/g,'.');
-    let dia=null;const dm=txt.match(/(?:Ø|ø|dia(?:meter)?\.?)\s*:?\s*(\d{2,4})|(\d{2,4})\s*(?:mm|MM|Ø|ø)/);
-    if(dm){dia=dm[1]||dm[2];txt=txt.replace(dm[0],' ')}
-    const max=D.unit==='pa'?1000:40;
-    const rs=(txt.match(/\d*\.?\d+/g)||[]).map(Number).filter(n=>isFinite(n)&&n>0&&n<=max);
-    const msg=[];
-    if(rs.length){D.vals=rs.map(String);msg.push(`Found ${rs.length} numbers — check them against the photo and delete any that are not readings.`)}else msg.push('No readings found — type them in.');
-    if(dia&&+dia>=50){D.shape='round';D.d=String(dia);D.du='mm';msg.push(`Diameter read as ${dia} mm.`)}
-    note.textContent=msg.join(' ');syncForm();renderResult();
-    if(!(calc(D).a>0))flagDims(D.shape==='rect'?'No duct size in the photo — enter width and height.':'No diameter in the photo — enter the diameter.');
-  }catch(e){note.textContent='Photo reading failed — check your signal and try again, or type the readings.'}
-  finally{$('#btnPhoto').disabled=false;$('#fPhoto').value=''}
+const SIZES=[80,100,125,150,160,180,200,224,250,280,300,315,355,400,450,500,560,630,710,800,900,1000,1120,1250];
+let stream=null,camMode='row';
+async function openScan(){
+  if(!imgOK)return;
+  if(navigator.mediaDevices&&navigator.mediaDevices.getUserMedia){
+    try{
+      stream=await navigator.mediaDevices.getUserMedia({video:{facingMode:{ideal:'environment'},width:{ideal:1920},height:{ideal:1080}},audio:false});
+      const v=$('#camV');v.srcObject=stream;await v.play().catch(()=>{});
+      $('#cam').hidden=false;setCamMode(camMode);return;
+    }catch(e){stopCam()}
+  }
+  $('#fPhoto').click(); // camera not allowed here: open the phone camera directly (picture is not kept)
 }
-async function toJpeg(f){try{const bm=await createImageBitmap(f);const k=Math.min(1,2000/Math.max(bm.width,bm.height));const cv=document.createElement('canvas');cv.width=Math.round(bm.width*k);cv.height=Math.round(bm.height*k);cv.getContext('2d').drawImage(bm,0,0,cv.width,cv.height);return await new Promise(r=>cv.toBlob(b=>r(b||f),'image/jpeg',.9))}catch(e){return f}}
-async function readPhoto(file){
-  if(ocrMode)return readPhotoOcr(file);
-  const note=$('#photoNote');note.textContent='Reading photo…';$('#btnPhoto').disabled=true;
-  const prompt=`You are reading a photo taken during HVAC air balancing. It may show an anemometer or micromanometer display or memory list, a handwritten traverse sheet, or a printout. Extract the individual traverse point readings for ONE duct, in the order shown. The app currently expects ${D.unit==='pa'?'velocity pressure in Pa':'air velocity in m/s'}. Do not include averages, totals, flows, temperatures, times or point numbers. Also look for the duct size (diameter for round, or width x height for rectangular, normally in mm), a duct name/reference and a design airflow in l/s. Leave out anything unclear and say so in notes. Reply with only JSON like {"readings":[4.2,4.5],"unit":"m/s","shape":"round","diameter_mm":250,"width_mm":null,"height_mm":null,"name":"Drop 3","design_ls":230,"notes":""}. Use null for anything not visible; unit is "m/s", "Pa" or null.`;
+function stopCam(){if(stream){stream.getTracks().forEach(t=>t.stop());stream=null}$('#cam').hidden=true}
+function setCamMode(m){camMode=m;$('#camBox').className='box-'+m;$$('#camSeg button').forEach(b=>b.classList.toggle('on',b.dataset.m===m));
+  $('#camTip').textContent=m==='row'?'Line up ONE drop’s readings inside the box':'Fit the whole sheet in the box — each drop is listed separately'}
+function grabFrame(){
+  const v=$('#camV'),r=v.getBoundingClientRect(),b=$('#camBox').getBoundingClientRect();
+  const vw=v.videoWidth,vh=v.videoHeight,sc=Math.max(r.width/vw,r.height/vh),ox=(r.width-vw*sc)/2,oy=(r.height-vh*sc)/2;
+  const sx=Math.max(0,(b.left-r.left-ox)/sc),sy=Math.max(0,(b.top-r.top-oy)/sc),sw=Math.min(vw-sx,b.width/sc),sh=Math.min(vh-sy,b.height/sc);
+  const cv=document.createElement('canvas');cv.width=Math.round(sw);cv.height=Math.round(sh);
+  cv.getContext('2d').drawImage(v,sx,sy,sw,sh,0,0,cv.width,cv.height);return cv;
+}
+async function snap(){
+  const cv=grabFrame(),mode=camMode;stopCam();
+  const blob=await new Promise(r=>cv.toBlob(r,'image/jpeg',.92));
+  readImage(blob,mode,cv);
+}
+async function fileToCanvas(f){const bm=await createImageBitmap(f);const k=Math.min(1,2000/Math.max(bm.width,bm.height));const cv=document.createElement('canvas');cv.width=Math.round(bm.width*k);cv.height=Math.round(bm.height*k);cv.getContext('2d').drawImage(bm,0,0,cv.width,cv.height);return cv}
+
+async function readImage(blob,mode,cv){
+  const note=$('#photoNote');$('#btnPhoto').disabled=true;
   try{
-    const j=await sample.json(prompt,{images:[await toJpeg(file)]});
-    const rs=(Array.isArray(j&&j.readings)?j.readings:[]).map(Number).filter(n=>isFinite(n)&&n>=0);
-    const msg=[];
-    if(rs.length){D.vals=rs.map(String);msg.push(`Found ${rs.length} readings — check them.`)}else msg.push('No readings found — type them in.');
-    if(j.unit==='Pa')D.unit='pa';if(j.unit==='m/s')D.unit='ms';
-    if(!D.name&&j.name)D.name=String(j.name).slice(0,40);
-    if(!D.design&&+j.design_ls>0)D.design=String(j.design_ls);
-    let got=false;
-    if(+j.width_mm>0&&+j.height_mm>0&&j.shape!=='round'){Object.assign(D,{shape:'rect',w:String(j.width_mm),h:String(j.height_mm),du:'mm'});got=true}
-    else if(+j.diameter_mm>0){Object.assign(D,{shape:'round',d:String(j.diameter_mm),du:'mm'});got=true}
-    if(j.notes)msg.push(String(j.notes).slice(0,160));
-    note.textContent=msg.join(' ');syncForm();renderResult();
-    if(!got&&!(calc(D).a>0))flagDims(D.shape==='rect'?'No duct size in the photo — enter width and height.':'No diameter in the photo — enter the diameter.');
+    let sets;
+    if(ocrMode)sets=await ocrSets(cv,mode,note);
+    else{
+      note.textContent='Reading…';
+      const prompt=`You are reading an image taken during HVAC air balancing: a handwritten traverse sheet, an instrument display or a printout. ${mode==='row'?'It should show the readings for ONE duct/drop.':'It may show readings for SEVERAL ducts/drops on one page.'} Group the readings by duct: each duct/drop is one set, in the order they appear on the page. For each set give its name/reference if written (e.g. "1132asa", "Drop 3"), the individual traverse point readings in order (${D.unit==='pa'?'velocity pressure in Pa':'air velocity in m/s'}), the duct size if written (diameter in mm, or width and height in mm) and the design airflow in l/s if written. Do not put averages, totals, flows, temperatures or point numbers into readings. Leave out anything you cannot read and mention it in notes. Reply with only JSON like {"unit":"m/s","sets":[{"name":"1132asa","readings":[0.45,0.6,0.54],"diameter_mm":315,"width_mm":null,"height_mm":null,"design_ls":125}],"notes":""}. Use null for anything not shown; unit is "m/s", "Pa" or null.`;
+      const j=await sample.json(prompt,{images:[blob]});
+      if(j&&j.unit==='Pa')D.unit='pa';if(j&&j.unit==='m/s')D.unit='ms';
+      sets=(Array.isArray(j&&j.sets)?j.sets:[]).map(s=>({name:s.name?String(s.name).slice(0,40):'',vals:(Array.isArray(s.readings)?s.readings:[]).map(Number).filter(n=>isFinite(n)&&n>=0).map(String),d:+s.diameter_mm>0?String(s.diameter_mm):'',w:+s.width_mm>0?String(s.width_mm):'',h:+s.height_mm>0?String(s.height_mm):'',design:+s.design_ls>0?String(s.design_ls):''})).filter(s=>s.vals.length);
+      note.textContent=j&&j.notes?String(j.notes).slice(0,160):'';
+    }
+    if(!sets.length){note.textContent='No readings found — try again closer, or type them in.';return}
+    scanSets=sets.map(s=>Object.assign(s,{used:false}));
+    if(sets.length===1){loadSet(0)}
+    else{note.textContent=`Found ${sets.length} sets of readings — tap one to load it.`;renderSets()}
   }catch(e){
-    note.textContent=({not_granted:'Photo reading not allowed — type readings instead.',rate_limited:'Too many reads — try again shortly.',image_rejected:'Could not open that image.',invalid_json:'Could not read the photo — try a clearer shot.'})[e&&e.code]||'Photo reading failed — try again.';
+    note.textContent=({not_granted:'Scanning not allowed — type readings instead.',rate_limited:'Too many scans just now — try again shortly.',image_rejected:'Could not read that image.',invalid_json:'Could not make sense of it — try again.'})[e&&e.code]||'Scan failed — check your signal and try again, or type the readings.';
     if(e&&e.code==='not_granted')imgOK=false;
   }finally{$('#btnPhoto').disabled=!imgOK;$('#fPhoto').value=''}
+}
+function loadSet(i){
+  const s=scanSets[i];if(!s)return;
+  D.vals=s.vals.slice();
+  if(s.name)D.name=s.name;
+  if(s.design)D.design=s.design;
+  if(s.w&&s.h){D.shape='rect';D.w=s.w;D.h=s.h;D.du='mm'}else if(s.d){D.shape='round';D.d=s.d;D.du='mm'}
+  s.used=true;syncForm();renderResult();renderSets();
+  $('#photoNote').textContent=`Loaded ${s.vals.length} readings — check them before saving.`;
+  if(!(calc(D).a>0))flagDims(D.shape==='rect'?'No duct size found — enter width and height.':'No diameter found — enter the diameter.');
+}
+function renderSets(){
+  const el=$('#sets');
+  if(scanSets.length<2){el.innerHTML='';return}
+  el.innerHTML=`<div class="lab" style="margin:12px 0 6px"><span>From your scan</span><button class="lk" id="setsClear">Clear</button></div>`+
+    scanSets.map((s,i)=>`<button class="set${s.used?' used':''}" data-set="${i}"><b>${s.used?'✓ ':''}${esc(s.name||'Set '+(i+1))}</b><span>${esc(s.vals.join('  '))}</span></button>`).join('');
+}
+
+/* on-device text recognition (installed GitHub app) */
+let ocrP=null,ocrW=null;
+function loadOcr(){if(window.Tesseract)return Promise.resolve();if(ocrP)return ocrP;ocrP=new Promise((res,rej)=>{const sc=document.createElement('script');sc.src='https://cdn.jsdelivr.net/npm/tesseract.js@5.1.1/dist/tesseract.min.js';sc.onload=res;sc.onerror=()=>{ocrP=null;rej()};document.head.appendChild(sc)});return ocrP}
+function prep(cv){ // grey, stretch contrast, upscale small crops
+  const k=cv.width<1200?Math.min(3,1200/cv.width):1,o=document.createElement('canvas');o.width=Math.round(cv.width*k);o.height=Math.round(cv.height*k);
+  const g=o.getContext('2d');g.drawImage(cv,0,0,o.width,o.height);const im=g.getImageData(0,0,o.width,o.height),p=im.data;
+  let lo=255,hi=0;for(let i=0;i<p.length;i+=4){const y=.3*p[i]+.59*p[i+1]+.11*p[i+2];p[i]=y;if(y<lo)lo=y;if(y>hi)hi=y}
+  const r=Math.max(1,hi-lo);for(let i=0;i<p.length;i+=4){const y=(p[i]-lo)/r*255;p[i]=p[i+1]=p[i+2]=y}
+  g.putImageData(im,0,0);return o;
+}
+async function ocrSets(cv,mode,note){
+  note.textContent='Reading… (first scan downloads the reader, about a minute)';
+  await loadOcr();
+  if(!ocrW){ocrW=await Tesseract.createWorker('eng');}
+  await ocrW.setParameters({tessedit_pageseg_mode:mode==='row'?'7':'6',tessedit_char_whitelist:'0123456789., '});
+  note.textContent='Reading…';
+  const r=await ocrW.recognize(prep(cv));
+  const lines=(r.data.lines||[]).map(l=>l.text).filter(Boolean);
+  if(!lines.length&&r.data.text)lines.push(r.data.text);
+  const max=D.unit==='pa'?1000:40,sets=[];
+  for(const ln of lines){
+    const nums=(ln.replace(/,(?=\d)/g,'.').match(/\d*\.?\d+/g)||[]).map(Number).filter(isFinite);
+    let d='';const vals=[];
+    for(const n of nums){if(!d&&D.unit!=='pa'&&SIZES.includes(n))d=String(n);else if(n>0&&n<=max)vals.push(String(n))}
+    if(vals.length)sets.push({name:'',vals,d,w:'',h:'',design:''});
+  }
+  if(mode==='row'&&sets.length>1)return [{name:'',vals:sets.flatMap(s=>s.vals),d:sets.find(s=>s.d)?.d||'',w:'',h:'',design:''}];
+  return sets;
 }
 
 /* ---------- session log ---------- */
@@ -428,8 +499,11 @@ $('#btnPoint').onclick=()=>{D.vals.push('','');syncForm();$(`#pts input[data-i="
 $('#btnClear').onclick=()=>{D.vals=Array(8).fill('');syncForm();renderResult()};
 $('#btnCopy').onclick=()=>{const c=calc(D);copyText(`${D.name||'Duct'} (${sizeTxt(D)}): ${fx(c.flow)} L/s${isFinite(c.pct)?' = '+fx(c.pct,1)+'% of '+fx(c.des)+' L/s':''} · avg ${fx(c.v,2)} m/s · ${c.n} pts [${c.rs.join(', ')}]`,'Copy result')};
 $('#btnSave').onclick=saveDuct;
-$('#btnPhoto').onclick=()=>$('#fPhoto').click();
-$('#fPhoto').onchange=e=>{const f=e.target.files&&e.target.files[0];if(f&&imgOK)readPhoto(f)};
+$('#btnPhoto').onclick=openScan;
+$('#fPhoto').onchange=async e=>{const f=e.target.files&&e.target.files[0];if(!f||!imgOK)return;try{const cv=await fileToCanvas(f);const bl=await new Promise(r=>cv.toBlob(r,'image/jpeg',.9));readImage(bl,'page',cv)}catch(err){$('#photoNote').textContent='Could not open that picture.'}};
+$('#camShot').onclick=snap;$('#camX').onclick=stopCam;
+$('#camSeg').onclick=e=>{const b=e.target.closest('button');if(b)setCamMode(b.dataset.m)};
+$('#sets').onclick=e=>{if(e.target.id==='setsClear'){scanSets=[];renderSets();$('#photoNote').textContent='';return}const b=e.target.closest('[data-set]');if(b)loadSet(+b.dataset.set)};
 $('#fSess').addEventListener('change',e=>{const l=active();if(l){l.name=e.target.value.trim()||l.name;l.upd=Date.now();persist(l);render()}});
 $('#fCav').addEventListener('change',e=>{const l=active();if(l){l.cav=e.target.value;l.upd=Date.now();persist(l);render()}});
 $('#btnCsv').onclick=()=>exportPdf(active());

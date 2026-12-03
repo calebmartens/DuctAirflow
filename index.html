@@ -40,7 +40,8 @@ input:focus,select:focus,button:focus-visible{outline:2px solid var(--acc);outli
 .pill small{font-weight:500;font-size:13px;margin-left:6px}
 .res .ft{display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap;border-top:1px solid var(--line);margin-top:18px;padding-top:12px;font-size:14px;color:var(--mute);font-variant-numeric:tabular-nums}
 .c-ok{color:var(--ok)}.c-warn{color:var(--warn)}.c-bad{color:var(--bad)}
-.btns{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px;margin-top:16px}
+.btns{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px;margin-top:16px}
+.btns .b{padding:0 2px;font-size:clamp(13px,3.8vw,16px);text-align:center;display:flex;align-items:center;justify-content:center;overflow:hidden}
 .b{white-space:nowrap;min-height:50px;border:0;border-radius:12px;background:var(--btn);color:var(--ink);font:inherit;font-weight:600;padding:0 8px;cursor:pointer}
 .b.p{background:var(--acc);color:#0b1222}
 .b.s{min-height:38px;font-size:14px;padding:0 12px;border-radius:10px}
@@ -136,7 +137,7 @@ textarea{width:100%;height:200px;font:14px Inter,sans-serif;padding:10px;border-
   <hr>
   <div class="lh"><h2>Saved Session Log (<span id="nSaved">0</span>)</h2>
     <div><button class="b s" id="btnClearAll">Clear All</button><button class="b s p" id="btnCsv">Export PDF</button></div></div>
-  <div class="g2" style="margin-top:12px"><input id="fSess" placeholder="CAV / session name" autocomplete="off"><input id="fCav" inputmode="decimal" placeholder="CAV design l/s"></div>
+  <div class="g2" style="margin-top:12px"><input id="fSess" placeholder="Session name" autocomplete="off"><input id="fCav" inputmode="decimal" placeholder="Design L/s"></div>
   <div class="list" id="list"></div>
   <div id="tot"></div>
   <button class="b p" id="btnEnd" style="width:100%;margin-top:12px" hidden>End log &amp; save totals</button>
@@ -260,7 +261,7 @@ async function saveDuct(){
   l.upd=Date.now();persist(l);
   toast(`${i>=0?'Updated':'Saved'} ${duct.name}: ${fx(c.flow,dp(c.flow))} L/s${isFinite(c.pct)?' ('+fx(c.pct,1)+'%)':''}`);
   const nn='';
-  clearForm(false);D.name=nn;syncForm();renderResult();render();
+  const keepDes=D.design;clearForm(false);D.name=nn;D.design=keepDes;syncForm();renderResult();render();
 }
 function editDuct(id){
   const l=active(),x=l&&l.ducts.find(d=>d.id===id);if(!x)return;
@@ -439,7 +440,7 @@ function render(){
       <div>Total design<strong>${T.td>0?fx(T.td)+' L/s':'—'}</strong></div>
       <div>Total % of design<strong class="c-${status(T.tp)}">${isFinite(T.tp)?fx(T.tp,1)+'%':'—'}</strong></div>
       <div>Balance spread<strong>${isFinite(T.spread)?fx(T.spread,1)+' pts':'—'}</strong></div>
-      ${cav>0?`<p>Drops vs CAV design (${fx(cav)} L/s): <b class="c-${status(T.tf/cav*100)}">${fx(T.tf/cav*100,1)}%</b></p>`:''}
+      ${cav>0?`<p>Drops vs design (${fx(cav)} L/s): <b class="c-${status(T.tf/cav*100)}">${fx(T.tf/cav*100,1)}%</b></p>`:''}
       ${T.lo&&T.nd>1?`<p>Lowest drop: <b>${esc(T.lo.x.name)}</b> ${fx(T.lo.c.pct,1)}% · ${T.out?`<span class="c-bad">${T.out} outside ${S.set.min}–${S.set.max}%</span>`:'<span class="c-ok">all in tolerance</span>'}</p>`:''}
     </div>`;
     $('#btnEnd').hidden=false;
@@ -458,7 +459,7 @@ function summaryText(l){
    ...T.rows.map(({x,c})=>`${x.name} (${sizeTxt(x)}): ${fx(c.flow)} / ${c.des>0?fx(c.des):'—'} L/s${isFinite(c.pct)?' = '+fx(c.pct,1)+'%':''}`),
    `TOTAL: ${fx(T.tf)} / ${T.td>0?fx(T.td):'—'} L/s${isFinite(T.tp)?' = '+fx(T.tp,1)+'%':''}`,
    isFinite(T.spread)?`Spread: ${fx(T.spread,1)} pts (lowest ${T.lo.x.name} ${fx(T.lo.c.pct,1)}%)`:'',
-   num(l.cav)>0?`CAV design ${fx(num(l.cav))} L/s → drops ${fx(T.tf/num(l.cav)*100,1)}%`:''].filter(Boolean).join('\n');
+   num(l.cav)>0?`Session design ${fx(num(l.cav))} L/s → drops ${fx(T.tf/num(l.cav)*100,1)}%`:''].filter(Boolean).join('\n');
 }
 let dl=null,libP=null;
 function loadLibs(){
@@ -484,7 +485,7 @@ function buildPdf(l){
   box(M+135.9,'Balance spread',isFinite(T.spread)?fx(T.spread,1)+' pts':'-');
   y+=24;doc.setFontSize(9);doc.setTextColor(...mute);
   const notes=[];
-  if(num(l.cav)>0)notes.push(`CAV design ${fx(num(l.cav))} L/s - drops total ${fx(T.tf/num(l.cav)*100,1)}% of CAV design.`);
+  if(num(l.cav)>0)notes.push(`Session design ${fx(num(l.cav))} L/s - drops total ${fx(T.tf/num(l.cav)*100,1)}% of design.`);
   if(T.lo&&T.nd>1)notes.push(`Lowest drop: ${T.lo.x.name} at ${fx(T.lo.c.pct,1)}%. ${T.out?T.out+' of '+T.rows.length+' drops outside':'All drops within'} the ${S.set.min}-${S.set.max}% tolerance.`);
   notes.forEach(n=>{doc.text(n,M,y);y+=5});
   doc.autoTable({startY:y+2,margin:{left:M,right:M},theme:'grid',

@@ -16,6 +16,6 @@ Phone app for air balancing: enter duct traverse readings (m/s or Pa), get the f
 - **Pa readings** are velocity pressures, converted per point with v = 1.291 × √Pv (air at 1.2 kg/m³) before averaging.
 - **% of design** is green within the tolerance band (default 100–110%), amber within 5% of it, red outside. The band can be changed in Settings.
 - **Balance spread** = highest drop % − lowest drop % on the CAV, in percentage points.
-- **Read from photo** uses text recognition on the phone. Always check the readings it picks up against the photo.
+- **Scan readings** is only in the Claude version: on-phone text recognition cannot read handwritten sheets reliably, so it is hidden in this version.
 
 Logs are saved on each phone (in the browser), so each person keeps their own.

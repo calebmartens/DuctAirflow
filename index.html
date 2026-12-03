@@ -273,9 +273,8 @@ function editDuct(id){
 let sample=null,imgOK=false,scanSets=[];
 async function initSample(){
   try{sample=await claude.use('sample');if(sample){const lim=await sample.limits().catch(()=>null);imgOK=!!(lim&&lim.images)}}catch(e){}
-  if(!imgOK&&STANDALONE){imgOK=true;ocrMode=true}
-  $('#btnPhoto').disabled=!imgOK;
-  if(!imgOK)$('#photoNote').textContent='Scanning works when opened from Claude or the installed app.';
+  // the installed (GitHub) app has no Claude, and on-phone text recognition cannot read handwritten sheets, so scanning is Claude-only
+  $('#btnPhoto').parentElement.hidden=!imgOK;
 }
 const SIZES=[80,100,125,150,160,180,200,224,250,280,300,315,355,400,450,500,560,630,710,800,900,1000,1120,1250];
 let stream=null,camMode='row';
@@ -314,7 +313,7 @@ async function readImage(blob,mode,cv){
     if(ocrMode)sets=await ocrSets(cv,mode,note);
     else{
       note.textContent='Reading…';
-      const prompt=`You are reading an image taken during HVAC air balancing: a handwritten traverse sheet, an instrument display or a printout. ${mode==='row'?'It should show the readings for ONE duct/drop.':'It may show readings for SEVERAL ducts/drops on one page.'} Group the readings by duct: each duct/drop is one set, in the order they appear on the page. For each set give its name/reference if written (e.g. "1132asa", "Drop 3"), the individual traverse point readings in order (${D.unit==='pa'?'velocity pressure in Pa':'air velocity in m/s'}), the duct size if written (diameter in mm, or width and height in mm) and the design airflow in l/s if written. Readings are decimal figures, usually to 2 decimal places (for example .45, 0.60, 4.25); ignore all words and any whole numbers that are not readings. Only treat a number as the diameter if it has a diameter sign (Ø) before it or mm after it; ignore any other numbers. Do not put averages, totals, flows, temperatures or point numbers into readings. Leave out anything you cannot read and mention it in notes. Reply with only JSON like {"unit":"m/s","sets":[{"name":"1132asa","readings":[0.45,0.6,0.54],"diameter_mm":315,"width_mm":null,"height_mm":null,"design_ls":125}],"notes":""}. Use null for anything not shown; unit is "m/s", "Pa" or null.`;
+      const prompt=`You are reading an image taken during HVAC air balancing: a handwritten traverse sheet, an instrument display or a printout. ${mode==='row'?'It should show the readings for ONE duct/drop.':'It may show readings for SEVERAL ducts/drops on one page.'} Group the readings by duct: each duct/drop is one set, in the order they appear on the page. How the sheets are usually written: each duct/drop has a heading line with its reference (e.g. "1132 ARA", "TRA", "MRA") and sometimes a size, then its readings in a small grid ruled into columns (2 or 4 columns, several rows); horizontal ruled lines separate one drop from the next. ALL readings in one grid belong to the SAME set, even when spread over several rows and columns; read them row by row. A grid with no heading is still its own set (name null). A size written like "800 x 800" is a rectangular duct, width x height in mm; "500 diameter", "Ø500" or "500mm" is a round duct diameter in mm. For each set give its name/reference, the readings (${D.unit==='pa'?'velocity pressure in Pa':'air velocity in m/s'}), the duct size if written and the design airflow in l/s if written. Readings are decimal figures, usually to 2 decimal places (for example .45, 0.60, 4.25); ignore all words and any whole numbers that are not readings. Only treat a number as a duct size if it is marked as one (Ø, mm, \"diameter\", or W x H); ignore any other numbers. Do not put averages, totals, flows, temperatures or point numbers into readings. Leave out anything you cannot read and mention it in notes. Reply with only JSON like {"unit":"m/s","sets":[{"name":"1132asa","readings":[0.45,0.6,0.54],"diameter_mm":315,"width_mm":null,"height_mm":null,"design_ls":125}],"notes":""}. Use null for anything not shown; unit is "m/s", "Pa" or null.`;
       const j=await sample.json(prompt,{images:[blob]});
       if(j&&j.unit==='Pa')D.unit='pa';if(j&&j.unit==='m/s')D.unit='ms';
       sets=(Array.isArray(j&&j.sets)?j.sets:[]).map(s=>({name:s.name?String(s.name).slice(0,40):'',vals:(Array.isArray(s.readings)?s.readings:[]).map(Number).filter(n=>isFinite(n)&&n>=0).map(String),d:+s.diameter_mm>0?String(s.diameter_mm):'',w:+s.width_mm>0?String(s.width_mm):'',h:+s.height_mm>0?String(s.height_mm):'',design:+s.design_ls>0?String(s.design_ls):''})).filter(s=>s.vals.length);
@@ -343,7 +342,7 @@ function renderSets(){
   const el=$('#sets');
   if(scanSets.length<2){el.innerHTML='';return}
   el.innerHTML=`<div class="lab" style="margin:12px 0 6px"><span>From your scan</span><button class="lk" id="setsClear">Clear</button></div>`+
-    scanSets.map((s,i)=>`<button class="set${s.used?' used':''}" data-set="${i}"><b>${s.used?'✓ ':''}${esc(s.name||'Set '+(i+1))}</b><span>${esc(s.vals.join('  '))}</span></button>`).join('');
+    scanSets.map((s,i)=>`<button class="set${s.used?' used':''}" data-set="${i}"><b>${s.used?'✓ ':''}${esc(s.name||'Set '+(i+1))}${s.w&&s.h?' · '+esc(s.w+'×'+s.h):s.d?' · Ø'+esc(s.d):''} · ${s.vals.length} pts</b><span>${esc(s.vals.join('  '))}</span></button>`).join('');
 }
 
 /* on-device text recognition (installed GitHub app) */

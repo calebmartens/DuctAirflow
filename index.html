@@ -22,6 +22,18 @@ h1{font-size:22px;text-align:center;margin:0 0 18px;font-weight:700}
 .seg button.on{background:var(--acc);color:#0b1222}
 label,.lab{display:block;font-size:14px;color:var(--mute);margin:16px 0 7px}
 .lab{display:flex;justify-content:space-between;align-items:center;gap:8px}
+.segm{display:flex;background:var(--in);border:1px solid var(--line);border-radius:9px;padding:2px;gap:2px;flex:none}
+.segm button{min-height:32px;border:0;border-radius:7px;background:transparent;color:var(--mute);font:inherit;font-size:13px;font-weight:600;padding:0 10px}
+.segm button.on{background:var(--acc);color:#0b1222}
+.cond{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:10px;margin-top:10px}
+.cond label{margin:0 0 5px;font-size:13px}
+.cond4{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px 8px;margin-top:10px}
+.cond4 label{margin:0;font-size:13px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.cond4 .sp3{grid-column:2/5}
+.cond4 input{padding:12px 8px;text-align:center}
+.cond4 #fHz{border-color:#475569}
+.row.main{border-color:var(--acc)}
+.tag{display:inline-block;font-size:11px;font-weight:700;color:#0b1222;background:var(--acc);border-radius:5px;padding:1px 6px;margin-right:6px;vertical-align:2px}
+.sub2{font-size:13px;color:var(--mute);margin:14px 0 2px;font-weight:600}
 input,select{width:100%;font:inherit;font-size:16px;padding:12px 14px;min-height:50px;border-radius:12px;border:1px solid var(--line);background:var(--in);color:var(--ink)}
 input::placeholder{color:var(--dim)}
 input:focus,select:focus,button:focus-visible{outline:2px solid var(--acc);outline-offset:1px}
@@ -102,7 +114,7 @@ textarea{width:100%;height:200px;font:14px Inter,sans-serif;padding:10px;border-
   <h1>Duct Airflow Calculator</h1>
   <div class="seg" id="segShape"><button data-v="round">Round</button><button data-v="rect">Rectangular</button></div>
 
-  <label>Duct label &amp; design target (optional)</label>
+  <div class="lab"><span id="nameLab">Duct label &amp; design target (optional)</span><div class="segm" id="segKind"><button data-v="drop">Drop</button><button data-v="main">Main</button></div></div>
   <div class="g2"><input id="fName" placeholder="Duct label" autocomplete="off"><input id="fDesign" inputmode="decimal" placeholder="Design l/s"></div>
 
   <div id="dimRound"><label for="fD">Duct diameter</label>
@@ -137,7 +149,9 @@ textarea{width:100%;height:200px;font:14px Inter,sans-serif;padding:10px;border-
   <hr>
   <div class="lh"><h2>Saved Session Log (<span id="nSaved">0</span>)</h2>
     <div><button class="b s" id="btnClearAll">Clear All</button><button class="b s p" id="btnCsv">Export PDF</button></div></div>
-  <div class="g2" style="margin-top:12px"><input id="fSess" placeholder="Session name" autocomplete="off"><input id="fCav" inputmode="decimal" placeholder="Design L/s"></div>
+  <div class="cond" style="margin-top:14px"><div><label for="fSess">Session name</label><input id="fSess" placeholder="e.g. CAV-2.04" autocomplete="off"></div><div><label for="fCav">Design L/s</label><input id="fCav" inputmode="decimal" placeholder="whole CAV"></div></div>
+  <div class="cond4"><label for="fHz">AHU Hz</label><label for="fDpL" class="sp3">CAV ΔP (Pa) — left · middle · right</label>
+    <input id="fHz" inputmode="decimal" placeholder="Hz"><input id="fDpL" inputmode="decimal" placeholder="L" aria-label="CAV ΔP left"><input id="fDpM" inputmode="decimal" placeholder="M" aria-label="CAV ΔP middle"><input id="fDpR" inputmode="decimal" placeholder="R" aria-label="CAV ΔP right"></div>
   <div class="list" id="list"></div>
   <div id="tot"></div>
   <button class="b p" id="btnEnd" style="width:100%;margin-top:12px" hidden>End log &amp; save totals</button>
@@ -169,8 +183,8 @@ const STANDALONE=!(window.claude&&window.claude.use);
 let ocrMode=false;
 
 /* ---------- state ---------- */
-let S={logs:[],activeId:null,set:{min:100,max:110}};
-let D={name:'',design:'',shape:'round',d:'',w:'',h:'',du:'mm',unit:'ms',vals:Array(8).fill(''),editId:null};
+let S={logs:[],activeId:null,set:{min:100,max:110},draft:{name:'',cav:'',hz:'',dpL:'',dpM:'',dpR:''}};
+let D={name:'',design:'',shape:'round',d:'',w:'',h:'',du:'mm',unit:'ms',vals:Array(8).fill(''),editId:null,kind:'drop'};
 try{const j=JSON.parse(localStorage.getItem(KEY)||'null');if(j){S=Object.assign(S,j.S||{});D=Object.assign(D,j.D||{})}}catch(e){}
 const saveLocal=()=>{try{localStorage.setItem(KEY,JSON.stringify({S,D}))}catch(e){}};
 
@@ -225,6 +239,8 @@ function nextName(n){const m=String(n).match(/^(.*?)(\d+)(\D*)$/);if(!m)return '
 
 /* ---------- calculator ---------- */
 function syncForm(){
+  $$('#segKind button').forEach(b=>b.classList.toggle('on',b.dataset.v===(D.kind||'drop')));
+  $('#nameLab').textContent=D.kind==='main'?'Main traverse label & design (optional)':'Duct label & design target (optional)';
   $('#fName').value=D.name;$('#fDesign').value=D.design;$('#fD').value=D.d;$('#fW').value=D.w;$('#fH').value=D.h;
   $$('.du').forEach(s=>s.value=D.du);$('#fUnit').value=D.unit;
   $$('#segShape button').forEach(b=>b.classList.toggle('on',b.dataset.v===D.shape));
@@ -254,18 +270,18 @@ async function saveDuct(){
   if(!c.n){toast('Enter at least one reading');$('#pts input').focus();return}
   if(!(c.a>0)){flagDims(D.shape==='rect'?'Enter the duct width and height.':'Enter the duct diameter.');return}
   let l=active();
-  if(!l){l={id:uid0(),name:$('#fSess').value.trim()||'Session '+new Date().toLocaleDateString('en-IE'),cav:$('#fCav').value,ducts:[],created:Date.now(),upd:Date.now(),done:false};S.logs.unshift(l);S.activeId=l.id}
-  const duct={id:D.editId||uid0(),name:D.name.trim()||'Duct '+(l.ducts.length+1),design:D.design,shape:D.shape,d:D.d,w:D.w,h:D.h,du:D.du,unit:D.unit,vals:c.rs.map(String),t:Date.now()};
+  if(!l){const dr=S.draft||{};l={id:uid0(),name:(dr.name||'').trim()||'Session '+new Date().toLocaleDateString('en-IE'),cav:dr.cav||'',hz:dr.hz||'',dpL:dr.dpL||'',dpM:dr.dpM||'',dpR:dr.dpR||'',ducts:[],created:Date.now(),upd:Date.now(),done:false};S.logs.unshift(l);S.activeId=l.id;S.draft={name:'',cav:'',hz:'',dpL:'',dpM:'',dpR:''}}
+  const duct={id:D.editId||uid0(),name:D.name.trim()||'Duct '+(l.ducts.length+1),design:D.design,shape:D.shape,d:D.d,w:D.w,h:D.h,du:D.du,unit:D.unit,vals:D.vals.map(v=>String(v).trim().replace(',','.')).filter(v=>v!==''&&isFinite(num(v))&&num(v)>=0).map(v=>v[0]==='.'?'0'+v:v),kind:D.kind||'drop',t:Date.now()};
   const i=l.ducts.findIndex(x=>x.id===duct.id);
   if(i>=0)l.ducts[i]=duct;else l.ducts.push(duct);
   l.upd=Date.now();persist(l);
   toast(`${i>=0?'Updated':'Saved'} ${duct.name}: ${fx(c.flow,dp(c.flow))} L/s${isFinite(c.pct)?' ('+fx(c.pct,1)+'%)':''}`);
   const nn='';
-  const keepDes=D.design;clearForm(false);D.name=nn;D.design=keepDes;syncForm();renderResult();render();
+  const keepDes=D.kind==='main'?'':D.design;clearForm(false);D.name=nn;D.design=keepDes;D.kind='drop';syncForm();renderResult();render();
 }
 function editDuct(id){
   const l=active(),x=l&&l.ducts.find(d=>d.id===id);if(!x)return;
-  Object.assign(D,{name:x.name,design:x.design,shape:x.shape,d:x.d,w:x.w,h:x.h,du:x.du||'mm',unit:x.unit,vals:x.vals.slice(),editId:x.id});
+  Object.assign(D,{name:x.name,design:x.design,shape:x.shape,d:x.d,w:x.w,h:x.h,du:x.du||'mm',unit:x.unit,vals:x.vals.slice(),editId:x.id,kind:x.kind||'drop'});
   syncForm();renderResult();window.scrollTo({top:0,behavior:'smooth'});
 }
 
@@ -411,36 +427,50 @@ async function ocrSets(cv,mode,note){
 
 /* ---------- session log ---------- */
 function totals(l){
-  const rows=l.ducts.map(x=>({x,c:calc(x)}));
+  const all=l.ducts.map(x=>({x,c:calc(x)})),cav=num(l.cav);
+  const rows=all.filter(r=>r.x.kind!=='main');
+  const mains=all.filter(r=>r.x.kind==='main').map(r=>{if(!(r.c.des>0)&&cav>0){r.c.des=cav;r.c.pct=r.c.flow/cav*100;r.c.sess=true}return r});
   const tf=rows.reduce((a,r)=>a+r.c.flow,0);
   const wd=rows.filter(r=>isFinite(r.c.pct));
   const td=rows.reduce((a,r)=>a+(r.c.des>0?r.c.des:0),0);
   const tfd=wd.reduce((a,r)=>a+r.c.flow,0);
   const ps=wd.map(r=>r.c.pct);
   const lo=wd.length?wd.reduce((a,r)=>r.c.pct<a.c.pct?r:a):null;
-  return {rows,tf,td,tp:td>0?tfd/td*100:NaN,spread:ps.length>1?Math.max(...ps)-Math.min(...ps):NaN,lo,out:wd.filter(r=>status(r.c.pct)!=='ok').length,nd:wd.length};
+  const mf=mains.length?mains[mains.length-1].c.flow:NaN;   // latest main traverse
+  return {rows,mains,tf,td,tp:td>0?tfd/td*100:NaN,spread:ps.length>1?Math.max(...ps)-Math.min(...ps):NaN,lo,out:wd.filter(r=>status(r.c.pct)!=='ok').length,nd:wd.length,
+    dvm:mf>0&&rows.length?tf/mf*100:NaN,mf};
 }
+function dpTxt(l){
+  const p=[['L',l.dpL],['M',l.dpM],['R',l.dpR]].filter(([,v])=>num(v)>0);
+  if(!p.length)return num(l.dp)>0?'CAV ΔP '+fx(num(l.dp))+' Pa':'';
+  if(p.length===1)return 'CAV ΔP '+fx(num(p[0][1]))+' Pa';
+  return 'CAV ΔP '+p.map(([k,v])=>k+' '+fx(num(v))).join(' / ')+' Pa';
+}
+const condTxt=l=>[num(l.hz)>0?'AHU '+fx(num(l.hz),1)+' Hz':'',dpTxt(l)].filter(Boolean).join(' · ');
 const pos=v=>Math.max(0,Math.min(100,(v-80)/50*100));
 function render(){
   const l=active();
   $('#nSaved').textContent=l?l.ducts.length:0;
-  if(document.activeElement!==$('#fSess'))$('#fSess').value=l?l.name:'';
-  if(document.activeElement!==$('#fCav'))$('#fCav').value=l?(l.cav||''):'';
+  const src=l||S.draft||{};
+  [['#fSess','name'],['#fCav','cav'],['#fHz','hz'],['#fDpL','dpL'],['#fDpM','dpM'],['#fDpR','dpR']].forEach(([sel,k])=>{if(document.activeElement!==$(sel))$(sel).value=src[k]||''});
   if(!l||!l.ducts.length){$('#list').innerHTML='<div class="empty">No readings saved yet.</div>';$('#tot').innerHTML='';$('#btnEnd').hidden=true}
   else{
     const T=totals(l),cav=num(l.cav);
-    $('#list').innerHTML=T.rows.map(({x,c})=>`<div class="row">
-      <span class="nm" data-ed="${esc(x.id)}">${esc(x.name)}</span><span class="pc c-${status(c.pct)}">${isFinite(c.pct)?fx(c.pct,1)+'%':'—'}</span>
+    const rowHTML=({x,c})=>`<div class="row${x.kind==='main'?' main':''}">
+      <span class="nm" data-ed="${esc(x.id)}">${x.kind==='main'?'<span class="tag">MAIN</span>':''}${esc(x.name)}</span><span class="pc c-${status(c.pct)}">${isFinite(c.pct)?fx(c.pct,1)+'%':'—'}</span>
       <button class="x" data-del="${esc(x.id)}" aria-label="Delete ${esc(x.name)}">×</button>
       <span class="mt" data-ed="${esc(x.id)}">${fx(c.flow,dp(c.flow))} / ${c.des>0?fx(c.des):'—'} L/s · ${esc(sizeTxt(x))} · ${c.n} pts · ${fx(c.v,2)} m/s</span>
       ${isFinite(c.pct)?`<span class="bar"><i style="left:${pos(S.set.min)}%;width:${pos(S.set.max)-pos(S.set.min)}%"></i><b style="left:${pos(c.pct)}%;background:var(--${status(c.pct)})"></b></span>`:''}
-    </div>`).join('');
+    </div>`;
+    $('#list').innerHTML=(T.mains.length?'<div class="sub2">Main traverse</div>'+T.mains.map(rowHTML).join('')+(T.rows.length?'<div class="sub2">Drops</div>':''):'')+T.rows.map(rowHTML).join('');
     $('#tot').innerHTML=`<div class="tot">
+      ${condTxt(l)?`<p style="margin-bottom:2px">${esc(condTxt(l))}</p>`:''}
       <div>Total measured<strong>${fx(T.tf)} L/s</strong></div>
       <div>Total design<strong>${T.td>0?fx(T.td)+' L/s':'—'}</strong></div>
       <div>Total % of design<strong class="c-${status(T.tp)}">${isFinite(T.tp)?fx(T.tp,1)+'%':'—'}</strong></div>
       <div>Balance spread<strong>${isFinite(T.spread)?fx(T.spread,1)+' pts':'—'}</strong></div>
       ${cav>0?`<p>Drops vs design (${fx(cav)} L/s): <b class="c-${status(T.tf/cav*100)}">${fx(T.tf/cav*100,1)}%</b></p>`:''}
+      ${T.mains.length?`<p>Main traverse: <b>${fx(T.mf)} L/s</b>${isFinite(T.mains[T.mains.length-1].c.pct)?` (<b class="c-${status(T.mains[T.mains.length-1].c.pct)}">${fx(T.mains[T.mains.length-1].c.pct,1)}%</b> of design)`:''}${isFinite(T.dvm)?` · drops add up to <b>${fx(T.dvm,1)}%</b> of main`:''}</p>`:''}
       ${T.lo&&T.nd>1?`<p>Lowest drop: <b>${esc(T.lo.x.name)}</b> ${fx(T.lo.c.pct,1)}% · ${T.out?`<span class="c-bad">${T.out} outside ${S.set.min}–${S.set.max}%</span>`:'<span class="c-ok">all in tolerance</span>'}</p>`:''}
     </div>`;
     $('#btnEnd').hidden=false;
@@ -455,11 +485,12 @@ function render(){
 }
 function summaryText(l){
   const T=totals(l);
-  return [`${l.name} — ${new Date(l.created).toLocaleDateString('en-IE')}`,
+  return [`${l.name} — ${new Date(l.created).toLocaleDateString('en-IE')}`,condTxt(l),
+   ...T.mains.map(({x,c})=>`MAIN ${x.name} (${sizeTxt(x)}): ${fx(c.flow)} / ${c.des>0?fx(c.des):'—'} L/s${isFinite(c.pct)?' = '+fx(c.pct,1)+'%':''}`),
    ...T.rows.map(({x,c})=>`${x.name} (${sizeTxt(x)}): ${fx(c.flow)} / ${c.des>0?fx(c.des):'—'} L/s${isFinite(c.pct)?' = '+fx(c.pct,1)+'%':''}`),
    `TOTAL: ${fx(T.tf)} / ${T.td>0?fx(T.td):'—'} L/s${isFinite(T.tp)?' = '+fx(T.tp,1)+'%':''}`,
    isFinite(T.spread)?`Spread: ${fx(T.spread,1)} pts (lowest ${T.lo.x.name} ${fx(T.lo.c.pct,1)}%)`:'',
-   num(l.cav)>0?`Session design ${fx(num(l.cav))} L/s → drops ${fx(T.tf/num(l.cav)*100,1)}%`:''].filter(Boolean).join('\n');
+   num(l.cav)>0?`Session design ${fx(num(l.cav))} L/s → drops ${fx(T.tf/num(l.cav)*100,1)}%`:'',isFinite(T.dvm)?`Drops add up to ${fx(T.dvm,1)}% of main`:''].filter(Boolean).join('\n');
 }
 let dl=null,libP=null;
 function loadLibs(){
@@ -478,6 +509,16 @@ function buildPdf(l){
   doc.setFont('helvetica','normal');doc.setFontSize(10);doc.text(l.name,M,19);
   doc.text(new Date(l.created).toLocaleDateString('en-IE',{day:'numeric',month:'long',year:'numeric'}),W-M,19,{align:'right'});
   let y=34;doc.setTextColor(...ink);
+  const hzT=num(l.hz)>0?fx(num(l.hz),1)+' Hz':'',dpT=dpTxt(l).replace('CAV ΔP ','');
+  if(hzT||dpT){
+    doc.setFillColor(224,242,254);doc.setDrawColor(125,190,230);doc.roundedRect(M,y,W-2*M,16,2,2,'FD');
+    doc.setFontSize(8);doc.setTextColor(...mute);doc.text('READINGS TAKEN AT',M+4,y+6);
+    let x=M+4;doc.setTextColor(...ink);
+    const item=(lab,val)=>{doc.setFontSize(9);doc.setFont('helvetica','normal');doc.text(lab,x,y+12);const w=doc.getTextWidth(lab)+2;doc.setFont('helvetica','bold');doc.setFontSize(11);doc.text(val,x+w,y+12);x+=w+doc.getTextWidth(val)+12;doc.setFont('helvetica','normal')};
+    if(hzT)item('AHU speed',hzT);
+    if(dpT)item('CAV dP',dpT);
+    y+=22;
+  }
   const box=(x,lab,val,col)=>{doc.setDrawColor(203,213,225);doc.roundedRect(x,y,43,18,2,2);doc.setFontSize(8);doc.setTextColor(...mute);doc.text(lab,x+3,y+6);doc.setFontSize(13);doc.setFont('helvetica','bold');doc.setTextColor(...(col||ink));doc.text(val,x+3,y+14);doc.setFont('helvetica','normal')};
   box(M,'Total measured',fx(T.tf)+' L/s');
   box(M+45.3,'Total design',T.td>0?fx(T.td)+' L/s':'-');
@@ -486,21 +527,23 @@ function buildPdf(l){
   y+=24;doc.setFontSize(9);doc.setTextColor(...mute);
   const notes=[];
   if(num(l.cav)>0)notes.push(`Session design ${fx(num(l.cav))} L/s - drops total ${fx(T.tf/num(l.cav)*100,1)}% of design.`);
+  T.mains.forEach(({x,c})=>notes.push(`Main traverse ${x.name}: ${fx(c.flow)} L/s${isFinite(c.pct)?' ('+fx(c.pct,1)+'% of '+(c.sess?'session ':'')+'design)':''}.`));
+  if(isFinite(T.dvm))notes.push(`Drops add up to ${fx(T.dvm,1)}% of the main traverse.`);
   if(T.lo&&T.nd>1)notes.push(`Lowest drop: ${T.lo.x.name} at ${fx(T.lo.c.pct,1)}%. ${T.out?T.out+' of '+T.rows.length+' drops outside':'All drops within'} the ${S.set.min}-${S.set.max}% tolerance.`);
   notes.forEach(n=>{doc.text(n,M,y);y+=5});
   doc.autoTable({startY:y+2,margin:{left:M,right:M},theme:'grid',
     head:[['Duct','Size','Area m2','Pts','Avg m/s','Measured L/s','Design L/s','% Design']],
-    body:T.rows.map(({x,c})=>[x.name,sizeTxt(x),fx(c.a,3),c.n,fx(c.v,2),fx(c.flow),c.des>0?fx(c.des):'-',isFinite(c.pct)?fx(c.pct,1)+'%':'-']),
-    foot:[['Total','','','','',fx(T.tf),T.td>0?fx(T.td):'-',isFinite(T.tp)?fx(T.tp,1)+'%':'-']],
+    body:[...T.mains,...T.rows].map(({x,c})=>[x.name+(x.kind==='main'?' (main)':''),sizeTxt(x),fx(c.a,3),c.n,fx(c.v,2),fx(c.flow),c.des>0?fx(c.des):'-',isFinite(c.pct)?fx(c.pct,1)+'%':'-']),
+    foot:[['Drops total','','','','',fx(T.tf),T.td>0?fx(T.td):'-',isFinite(T.tp)?fx(T.tp,1)+'%':'-']],
     styles:{fontSize:9.5,cellPadding:2.6,textColor:ink,lineColor:[203,213,225]},
     headStyles:{fillColor:[30,41,59],textColor:255,fontStyle:'bold'},footStyles:{fillColor:[226,232,240],textColor:ink,fontStyle:'bold'},
     columnStyles:{2:{halign:'right'},3:{halign:'right'},4:{halign:'right'},5:{halign:'right',fontStyle:'bold'},6:{halign:'right'},7:{halign:'right',fontStyle:'bold'}},
-    didParseCell:d=>{if(d.section==='body'&&d.column.index===7){d.cell.styles.textColor=stCol(T.rows[d.row.index].c.pct)}if(d.section==='foot'&&d.column.index>=2)d.cell.styles.halign='right'}});
+    didParseCell:d=>{const R=[...T.mains,...T.rows];if(d.section==='body'&&d.column.index===7){d.cell.styles.textColor=stCol(R[d.row.index].c.pct)}if(d.section==='body'&&R[d.row.index].x.kind==='main')d.cell.styles.fillColor=[224,242,254];if(d.section==='foot'&&d.column.index>=2)d.cell.styles.halign='right'}});
   y=doc.lastAutoTable.finalY+9;
   doc.setFontSize(11);doc.setFont('helvetica','bold');doc.setTextColor(...ink);doc.text('Traverse readings',M,y);doc.setFont('helvetica','normal');
   doc.autoTable({startY:y+3,margin:{left:M,right:M},theme:'plain',
     head:[['Duct','Type','Readings']],
-    body:T.rows.map(({x})=>[x.name,x.unit==='pa'?'Pa':'m/s',x.vals.join('   ')]),
+    body:[...T.mains,...T.rows].map(({x})=>[x.name+(x.kind==='main'?' (main)':''),x.unit==='pa'?'Pa':'m/s',x.vals.join('   ')]),
     styles:{fontSize:9,cellPadding:2.2,textColor:ink},headStyles:{textColor:mute,fontStyle:'bold'},
     columnStyles:{0:{cellWidth:38,fontStyle:'bold'},1:{cellWidth:14}},
     didDrawCell:d=>{if(d.section==='body'){doc.setDrawColor(226,232,240);doc.line(d.cell.x,d.cell.y+d.cell.height,d.cell.x+d.cell.width,d.cell.y+d.cell.height)}}});
@@ -537,8 +580,10 @@ $('#fPhoto').onchange=async e=>{const f=e.target.files&&e.target.files[0];if(!f|
 $('#camShot').onclick=snap;$('#camX').onclick=stopCam;
 $('#camSeg').onclick=e=>{const b=e.target.closest('button');if(b)setCamMode(b.dataset.m)};
 $('#sets').onclick=e=>{if(e.target.id==='setsClear'){scanSets=[];renderSets();$('#photoNote').textContent='';return}const b=e.target.closest('[data-set]');if(b)loadSet(+b.dataset.set)};
-$('#fSess').addEventListener('change',e=>{const l=active();if(l){l.name=e.target.value.trim()||l.name;l.upd=Date.now();persist(l);render()}});
-$('#fCav').addEventListener('change',e=>{const l=active();if(l){l.cav=e.target.value;l.upd=Date.now();persist(l);render()}});
+[['#fSess','name'],['#fCav','cav'],['#fHz','hz'],['#fDpL','dpL'],['#fDpM','dpM'],['#fDpR','dpR']].forEach(([sel,k])=>$(sel).addEventListener('change',e=>{
+  const v=k==='name'?e.target.value.trim():e.target.value,l=active();
+  if(l){if(k==='name'&&!v)return render();l[k]=v;l.upd=Date.now();persist(l)}else{S.draft=S.draft||{};S.draft[k]=v}render()}));
+$('#segKind').onclick=e=>{const b=e.target.closest('button');if(!b)return;D.kind=b.dataset.v;syncForm();renderResult()};
 $('#btnCsv').onclick=()=>exportPdf(active());
 $('#btnClearAll').onclick=async()=>{const l=active();if(!l||!l.ducts.length)return;
   if(await modal('Clear all saved ducts?','<p class="note">This deletes every duct in the current session log.</p>',[{t:'Keep'},{t:'Clear all',c:'p'}])!==1)return;

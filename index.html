@@ -204,7 +204,9 @@ let ocrMode=false;
 let S={logs:[],activeId:null,set:{min:100,max:110},draft:{name:'',cav:'',hz:'',dpL:'',dpM:'',dpR:''}};
 let D={name:'',design:'',shape:'round',d:'',w:'',h:'',du:'mm',unit:'ms',vals:Array(8).fill(''),editId:null,kind:'drop'};
 try{const j=JSON.parse(localStorage.getItem(KEY)||'null');if(j){S=Object.assign(S,j.S||{});D=Object.assign(D,j.D||{})}}catch(e){}
-const saveLocal=()=>{try{localStorage.setItem(KEY,JSON.stringify({S,D}))}catch(e){}};
+let warnedFull=false;
+const saveLocal=()=>{try{localStorage.setItem(KEY,JSON.stringify({S,D}))}catch(e){if(!warnedFull){warnedFull=true;setTimeout(()=>toast('Phone storage for this app is full — export and delete some old logs'),0)}}};
+try{navigator.storage&&navigator.storage.persist&&navigator.storage.persist().catch(()=>{})}catch(e){}
 
 /* ---------- maths ---------- */
 const toMM={mm:1,m:1000,in:25.4};

@@ -93,6 +93,18 @@ summary{cursor:pointer;font-weight:600;color:var(--mute);min-height:32px}
 #camBot{position:absolute;left:0;right:0;bottom:max(20px,env(safe-area-inset-bottom));display:flex;justify-content:space-around;align-items:center}
 #camBot .b{width:84px}
 #camShot{width:74px;height:74px;border-radius:50%;border:5px solid #fff;background:var(--acc)}
+#cmpV{position:fixed;inset:0;background:var(--bg);z-index:15;overflow-y:auto;padding:max(12px,env(safe-area-inset-top)) 10px max(20px,env(safe-area-inset-bottom))}
+.cmpIn{max-width:560px;margin:0 auto;background:var(--card);border:1px solid var(--line);border-radius:18px;padding:18px 14px}
+.cmpIn label{margin:0 0 6px}
+.cg{display:grid;grid-template-columns:minmax(0,1.25fr) minmax(0,1fr) minmax(0,1fr) minmax(0,.85fr);gap:0 8px;align-items:center;padding:9px 4px;border-bottom:1px solid var(--line);font-variant-numeric:tabular-nums}
+.cg.h{color:var(--mute);font-size:12px;font-weight:600;border-bottom:1px solid #475569;padding-top:14px}
+.cg>*:not(:first-child){text-align:right}
+.cg .k{font-size:14px;color:var(--mute)}.cg .n{font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.cg b{display:block;font-size:16px}.cg small{display:block;font-size:12px;color:var(--mute)}
+.cg .d{font-size:14px;font-weight:700}
+.cg .t{grid-column:1/-1;text-align:left!important;font-size:12px;margin-top:2px}
+.ccard{background:var(--in);border:1px solid var(--line);border-radius:12px;padding:4px 10px 6px;margin-top:14px}
+.ccard h3{font-size:14px;margin:10px 4px 0;color:var(--ink)}
 #ov{position:fixed;inset:0;background:#000a;display:none;align-items:flex-end;justify-content:center;z-index:9;padding:12px}
 #ov.on{display:flex}
 #ovBox{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:18px;width:100%;max-width:480px}
@@ -155,6 +167,7 @@ textarea{width:100%;height:200px;font:14px Inter,sans-serif;padding:10px;border-
   <div class="list" id="list"></div>
   <div id="tot"></div>
   <button class="b p" id="btnEnd" style="width:100%;margin-top:12px" hidden>End log &amp; save totals</button>
+  <button class="b" id="btnCmp" style="width:100%;margin-top:10px">Compare two sessions</button>
 
   <details id="pastWrap"><summary>Past logs (<span id="nPast">0</span>)</summary><div id="past"></div></details>
   <details><summary>Settings</summary>
@@ -168,6 +181,11 @@ textarea{width:100%;height:200px;font:14px Inter,sans-serif;padding:10px;border-
   <div id="camTop"><div class="seg" id="camSeg"><button data-m="row" class="on">One drop</button><button data-m="page">Whole sheet</button></div><p id="camTip"></p></div>
   <div id="camBot"><button class="b" id="camX">Cancel</button><button id="camShot" aria-label="Scan"></button><span style="width:84px"></span></div>
 </div>
+<div id="cmpV" hidden><div class="cmpIn">
+  <div class="lh"><h2>Compare sessions</h2><button class="b s" id="cmpX">Close</button></div>
+  <div style="margin-top:12px"><label for="cmpA">Before</label><select id="cmpA"></select><label for="cmpB" style="margin-top:10px">After</label><select id="cmpB"></select></div>
+  <div id="cmpOut"></div>
+</div></div>
 <div id="ov"><div id="ovBox"></div></div>
 <div id="toast"></div>
 
@@ -604,6 +622,86 @@ document.addEventListener('click',async e=>{
   else if(id=g('data-pdel')){const l=getLog(id);if(await modal('Delete '+l.name+'?','<p class="note">Removes this log for good.</p>',[{t:'Keep'},{t:'Delete',c:'p'}])!==1)return;S.logs=S.logs.filter(x=>x!==l);unpersist(l);render()}
 });
 
+
+/* ---------- compare two sessions ---------- */
+const keyOf=n=>String(n||'').toLowerCase().replace(/[\s_\-.]+/g,'');
+const sessList=()=>S.logs.filter(l=>l.ducts&&l.ducts.length).sort((a,b)=>b.created-a.created);
+const sessLabel=l=>`${l.name} — ${new Date(l.created).toLocaleDateString('en-IE',{day:'numeric',month:'short'})}${l.id===S.activeId?' (current)':''}`;
+function openCompare(){
+  const L=sessList();
+  if(L.length<2){modal('Compare sessions','<p class="note">You need at least two saved sessions to compare. Read the drops, end the log, then read them again in a new session.</p>'+(PREVIEW?'<p class="note">For this preview you can add two example sessions.</p>':''),PREVIEW?[{t:'Close'},{t:'Add examples',c:'p'}]:[{t:'Close',c:'p'}]).then(i=>{if(PREVIEW&&i===1){addExamples();openCompare()}});return}
+  const opts=L.map(l=>`<option value="${esc(l.id)}">${esc(sessLabel(l))}</option>`).join('');
+  $('#cmpA').innerHTML=opts;$('#cmpB').innerHTML=opts;$('#cmpB').value=L[0].id;$('#cmpA').value=L[1].id;
+  $('#cmpV').hidden=false;document.body.style.overflow='hidden';renderCompare();
+}
+function closeCompare(){$('#cmpV').hidden=true;document.body.style.overflow=''}
+function dRow(a,b){ // percentage-point change, coloured by whether it moved toward the band
+  if(!isFinite(a)||!isFinite(b))return '<span class="d">—</span>';
+  // distance outside the tolerance band (0 = inside). Inside → inside stays plain; into / towards the band green; out of / away from it red
+  const dd=b-a,off=p=>p<S.set.min?S.set.min-p:p>S.set.max?p-S.set.max:0,oa=off(a),ob=off(b);
+  const cls=Math.abs(dd)<0.05||(oa===0&&ob===0)?'':ob<oa?'c-ok':ob>oa?'c-bad':'';
+  return `<span class="d ${cls}">${dd>0?'▲ +':dd<0?'▼ −':''}${fx(Math.abs(dd),1)}</span>`;
+}
+const pc=p=>isFinite(p)?`<b class="c-${status(p)}">${fx(p,1)}%</b>`:'<b>—</b>';
+function cmpCell(r){return r?`<span>${pc(r.c.pct)}<small>${fx(r.c.flow)} L/s</small></span>`:'<span><b>—</b><small>not read</small></span>'}
+function renderCompare(){
+  const A=getLog($('#cmpA').value),B=getLog($('#cmpB').value),el=$('#cmpOut');
+  if(!A||!B)return;
+  if(A===B){el.innerHTML='<div class="empty">Pick two different sessions.</div>';return}
+  const TA=totals(A),TB=totals(B),cA=num(A.cav),cB=num(B.cav);
+  const head=`<div class="cg h"><span></span><span>Before</span><span>After</span><span>Change</span></div>`;
+  const line=(k,a,b,d)=>`<div class="cg"><span class="k">${k}</span><span>${a}</span><span>${b}</span>${d||'<span></span>'}</div>`;
+  const num1=(v,u,dp=0)=>isFinite(v)&&v>0?`<b>${fx(v,dp)}</b><small>${u}</small>`:'<b>—</b>';
+  const inTol=T=>T.nd?`${T.nd-T.out} of ${T.nd}`:'—';
+  const dpS=l=>esc(dpTxt(l).replace('CAV ΔP ','').replace(' Pa',''))||'—';
+  let h=`<div class="ccard"><h3>Settings</h3>${head}
+    ${line('AHU speed',num1(num(A.hz),'Hz',1),num1(num(B.hz),'Hz',1),`<span class="d">${num(A.hz)>0&&num(B.hz)>0&&num(A.hz)!==num(B.hz)?(num(B.hz)>num(A.hz)?'▲ +':'▼ −')+fx(Math.abs(num(B.hz)-num(A.hz)),1):''}</span>`)}
+    ${line('CAV ΔP (Pa)','<b style="font-size:14px">'+dpS(A)+'</b>','<b style="font-size:14px">'+dpS(B)+'</b>')}
+  </div>
+  <div class="ccard"><h3>Overall</h3>${head}
+    ${line('Total measured',num1(TA.tf,'L/s'),num1(TB.tf,'L/s'),`<span class="d">${TA.tf&&TB.tf?(TB.tf>=TA.tf?'+':'')+fx(TB.tf-TA.tf):''}</span>`)}
+    ${line('Total design',num1(TA.td,'L/s'),num1(TB.td,'L/s'))}
+    ${line('Total % of design',pc(TA.tp),pc(TB.tp),dRow(TA.tp,TB.tp))}
+    ${line('Balance spread',isFinite(TA.spread)?`<b>${fx(TA.spread,1)}</b><small>pts</small>`:'<b>—</b>',isFinite(TB.spread)?`<b>${fx(TB.spread,1)}</b><small>pts</small>`:'<b>—</b>',isFinite(TA.spread)&&isFinite(TB.spread)?`<span class="d ${TB.spread<TA.spread?'c-ok':TB.spread>TA.spread?'c-bad':''}">${TB.spread>TA.spread?'▲ +':TB.spread<TA.spread?'▼ −':''}${fx(Math.abs(TB.spread-TA.spread),1)}</span>`:'')}
+    ${line('Drops in tolerance',`<b>${inTol(TA)}</b>`,`<b>${inTol(TB)}</b>`)}
+    ${TA.mains.length||TB.mains.length?line('Main traverse',TA.mains.length?`${pc(TA.mains.at(-1).c.pct)}<small>${fx(TA.mf)} L/s</small>`:'<b>—</b>',TB.mains.length?`${pc(TB.mains.at(-1).c.pct)}<small>${fx(TB.mf)} L/s</small>`:'<b>—</b>',TA.mains.length&&TB.mains.length?dRow(TA.mains.at(-1).c.pct,TB.mains.at(-1).c.pct):''):''}
+  </div>`;
+  // drops matched by name
+  const mA=new Map(TA.rows.map(r=>[keyOf(r.x.name),r])),mB=new Map(TB.rows.map(r=>[keyOf(r.x.name),r]));
+  const keys=[...TA.rows.map(r=>keyOf(r.x.name)),...TB.rows.map(r=>keyOf(r.x.name)).filter(k=>!mA.has(k))];
+  h+=`<div class="ccard"><h3>Drops</h3>${head}`+keys.map(k=>{
+    const a=mA.get(k),b=mB.get(k),nm=(b||a).x.name;
+    let tag='';
+    if(a&&b){const sa=status(a.c.pct),sb=status(b.c.pct);if(sa!=='ok'&&sb==='ok')tag='<span class="t c-ok">✓ now in tolerance</span>';else if(sa==='ok'&&sb&&sb!=='ok')tag='<span class="t c-bad">now out of tolerance</span>'}
+    else tag=`<span class="t" style="color:var(--mute)">only read in the ${a?'before':'after'} session</span>`;
+    return `<div class="cg"><span class="n">${esc(nm)}</span>${cmpCell(a)}${cmpCell(b)}${a&&b?dRow(a.c.pct,b.c.pct):'<span class="d">—</span>'}${tag}</div>`;
+  }).join('')+`</div>
+  <div class="btns" style="grid-template-columns:1fr 1fr"><button class="b" id="cmpCopy">Copy</button><button class="b" id="cmpSwap">Swap before / after</button></div>
+  <p class="note">Drops are matched by their label (spaces and capitals ignored). Change is in percentage points of design: green moved into or towards the ${S.set.min}–${S.set.max}% band, red moved out of or away from it, white stayed inside it.</p>`;
+  el.innerHTML=h;
+}
+function compareText(){
+  const A=getLog($('#cmpA').value),B=getLog($('#cmpB').value);if(!A||!B||A===B)return '';
+  const TA=totals(A),TB=totals(B),mB=new Map(TB.rows.map(r=>[keyOf(r.x.name),r])),p=v=>isFinite(v)?fx(v,1)+'%':'—';
+  const out=[`Compare: ${A.name} (${new Date(A.created).toLocaleDateString('en-IE')}) → ${B.name} (${new Date(B.created).toLocaleDateString('en-IE')})`,
+    `Before: ${condTxt(A)||'no settings'} | After: ${condTxt(B)||'no settings'}`,
+    `Total: ${fx(TA.tf)} L/s ${p(TA.tp)} → ${fx(TB.tf)} L/s ${p(TB.tp)}`,
+    `Spread: ${isFinite(TA.spread)?fx(TA.spread,1):'—'} → ${isFinite(TB.spread)?fx(TB.spread,1):'—'} pts`];
+  TA.rows.forEach(a=>{const b=mB.get(keyOf(a.x.name));out.push(`${a.x.name}: ${p(a.c.pct)} → ${b?p(b.c.pct):'not read'}`)});
+  TB.rows.filter(b=>!TA.rows.some(a=>keyOf(a.x.name)===keyOf(b.x.name))).forEach(b=>out.push(`${b.x.name}: not read → ${p(b.c.pct)}`));
+  return out.join('\n');
+}
+const PREVIEW=false;
+function addExamples(){
+  const mk=(name,days,hz,dpL,dpM,flows)=>({id:uid0(),name,cav:'680',hz,dpL,dpM,dpR:'',created:Date.now()-days*864e5,upd:Date.now(),done:true,
+    ducts:flows.map(([n,des,v])=>({id:uid0(),name:n,design:String(des),shape:'round',d:'250',w:'',h:'',du:'mm',unit:'ms',kind:'drop',vals:v.map(String),t:Date.now()}))});
+  S.logs.push(mk('CAV-2.04 example',1,'40','120','118',[['1132asa',170,[3.1,3.0,3.2]],['1132bsa',170,[3.9,4.0,3.8]],['1132csa',160,[2.9,2.8,3.0]],['1132dsa',180,[3.6,3.7,3.5]]]));
+  S.logs.push(mk('CAV-2.04 example (re-read)',0,'42.5','150','148',[['1132 ASA',170,[3.5,3.6,3.5]],['1132 BSA',170,[3.7,3.6,3.8]],['1132 CSA',160,[3.3,3.3,3.4]],['1132 DSA',180,[3.7,3.8,3.8]]]));
+  saveLocal();render();
+}
+$('#btnCmp').onclick=openCompare;$('#cmpX').onclick=closeCompare;
+$('#cmpA').onchange=$('#cmpB').onchange=renderCompare;
+$('#cmpOut').addEventListener('click',e=>{if(e.target.id==='cmpSwap'){const a=$('#cmpA').value;$('#cmpA').value=$('#cmpB').value;$('#cmpB').value=a;renderCompare()}if(e.target.id==='cmpCopy')copyText(compareText(),'Comparison')});
 syncForm();renderResult();render();
 if(!STANDALONE){initSample();initDb();claude.use('downloads').then(d=>{dl=d}).catch(()=>{})}
 else{initSample();$('#syncNote').textContent='Logs are saved on this phone only.';

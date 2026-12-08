@@ -1,5 +1,5 @@
 // Keeps the app working offline: cache the app files, use the network first when available.
-const CACHE = 'duct-airflow-v9';
+const CACHE = 'duct-airflow-v10';
 const FILES = ['./', './index.html', './manifest.json', './icon-192.png', './icon-512.png'];
 self.addEventListener('install', e => {
   e.waitUntil(caches.open(CACHE).then(c => c.addAll(FILES)).then(() => self.skipWaiting()));

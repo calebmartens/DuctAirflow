@@ -127,7 +127,7 @@ textarea{width:100%;height:200px;font:14px Inter,sans-serif;padding:10px;border-
 <body>
 <div class="card">
   <h1>Duct Airflow Calculator</h1>
-  <div class="seg" id="segMeth"><button data-v="pitot">Pitot traverse</button><button data-v="hood">Flow hood</button></div>
+  <div class="seg" id="segMeth"><button data-v="pitot">Pitot tube</button><button data-v="hood">Flow hood</button></div>
   <div class="seg" id="segShape"><button data-v="round">Round</button><button data-v="rect">Rectangular</button></div>
 
   <div class="lab"><span id="nameLab">Duct label &amp; design target (optional)</span><div class="segm" id="segKind"><button data-v="drop">Drop</button><button data-v="main">Main</button></div></div>
@@ -273,7 +273,7 @@ function syncForm(){
   $$('#segMeth button').forEach(b=>b.classList.toggle('on',b.dataset.v===(hd?'hood':'pitot')));
   $('#segShape').hidden=hd;$('#pitotBox').hidden=hd;$('#hoodBox').hidden=!hd;$('#segKind').hidden=hd;
   $('#btnPoint').hidden=hd;$('.btns').style.gridTemplateColumns=hd?'repeat(3,minmax(0,1fr))':'';
-  if(document.activeElement!==$('#fHood'))$('#fHood').value=D.hood||'';
+  $('#fHood').value=D.hood||'';
   $$('#segKind button').forEach(b=>b.classList.toggle('on',b.dataset.v===(D.kind||'drop')));
   $('#nameLab').textContent=D.kind==='main'?'Main traverse label & design (optional)':'Duct label & design target (optional)';
   $('#fName').value=D.name;$('#fDesign').value=D.design;$('#fD').value=D.d;$('#fW').value=D.w;$('#fH').value=D.h;
